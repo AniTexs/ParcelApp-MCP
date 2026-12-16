@@ -34,7 +34,7 @@ function makeMcpServer(apiKey, fetchImpl) {
       const response = await fetchImpl(`https://api.parcel.app/external/${path}`, {
         ...options,
         headers: { 'api-key': apiKey, ...(options.body ? { 'content-type': 'application/json' } : {}) },
-        signal: AbortSignal.timeout(30000)
+        signal: AbortSignal.any([options.signal, AbortSignal.timeout(30000)])
       });
       const data = await response.json();
       return {
@@ -50,9 +50,9 @@ function makeMcpServer(apiKey, fetchImpl) {
     description: 'View cached recent or active Parcel deliveries. This does not refresh tracking information.',
     inputSchema: { filter_mode: z.enum(['active', 'recent']).optional().describe('Delivery filter; defaults to recent.') },
     annotations: { readOnlyHint: true, openWorldHint: true }
-  }, async ({ filter_mode }) => {
+  }, async ({ filter_mode }, { signal }) => {
     const query = filter_mode ? `?filter_mode=${filter_mode}` : '';
-    return parcelRequest(`deliveries/${query}`);
+    return parcelRequest(`deliveries/${query}`, { signal });
   });
 
   server.registerTool('add_delivery', {
@@ -67,7 +67,7 @@ function makeMcpServer(apiKey, fetchImpl) {
       email: z.string().optional().describe('Email associated with the order.')
     },
     annotations: { destructiveHint: false, openWorldHint: true }
-  }, async (args) => parcelRequest('add-delivery/', { method: 'POST', body: JSON.stringify(args) }));
+  }, async (args, { signal }) => parcelRequest('add-delivery/', { method: 'POST', body: JSON.stringify(args), signal }));
   return server;
 }
 

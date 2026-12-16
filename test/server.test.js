@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { get } from 'node:http';
+import { get, request } from 'node:http';
+import { once } from 'node:events';
 import { createApp } from '../server.js';
 
 const calls = [];
@@ -90,6 +91,80 @@ test('forwards client keys with precedence and forwards both API operations', as
   await rpc('tools/call', { name: 'view_deliveries', arguments: {} });
   assert.equal(calls.at(-1).options.headers['api-key'], 'environment-key');
   assert.equal(calls.at(-1).url, 'https://api.parcel.app/external/deliveries/');
+});
+
+for (const [name, args] of [
+  ['view_deliveries', {}],
+  ['add_delivery', { tracking_number: '123', carrier_code: 'carrier', description: 'Package' }]
+]) {
+  test(`cancels the ${name} Parcel request when the client disconnects`, async () => {
+    let started;
+    const fetchStarted = new Promise((resolve) => { started = resolve; });
+    const cancelApp = createApp({
+      apiKey: 'key',
+      fetchImpl: (_url, { signal }) => {
+        started(signal);
+        return new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }
+    });
+    await new Promise((resolve) => cancelApp.listen(0, '127.0.0.1', resolve));
+    const req = request(`http://127.0.0.1:${cancelApp.address().port}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
+    });
+    req.on('error', () => {});
+    try {
+      req.end(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }));
+      const signal = await fetchStarted;
+      assert.equal(signal.aborted, false);
+      const aborted = once(signal, 'abort', { signal: AbortSignal.timeout(2000) });
+      req.destroy();
+      await aborted;
+      assert.equal(signal.aborted, true);
+    } finally {
+      req.destroy();
+      cancelApp.closeAllConnections();
+      await new Promise((resolve) => cancelApp.close(resolve));
+    }
+  });
+}
+
+test('preserves the Parcel request timeout', async () => {
+  const timeout = new AbortController();
+  const originalTimeout = AbortSignal.timeout;
+  let started;
+  const fetchStarted = new Promise((resolve) => { started = resolve; });
+  AbortSignal.timeout = (milliseconds) => {
+    assert.equal(milliseconds, 30000);
+    return timeout.signal;
+  };
+  const timeoutApp = createApp({
+    apiKey: 'key',
+    fetchImpl: (_url, { signal }) => {
+      started(signal);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+      });
+    }
+  });
+  await new Promise((resolve) => timeoutApp.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = fetch(`http://127.0.0.1:${timeoutApp.address().port}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'view_deliveries', arguments: {} } })
+    });
+    const signal = await fetchStarted;
+    timeout.abort();
+    assert.equal(signal.aborted, true);
+    assert.equal((await (await response).json()).result.isError, true);
+  } finally {
+    AbortSignal.timeout = originalTimeout;
+    timeoutApp.closeAllConnections();
+    await new Promise((resolve) => timeoutApp.close(resolve));
+  }
 });
 
 test('rejects invalid input and browser origins without contacting Parcel', async () => {
