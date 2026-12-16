@@ -1,5 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { get } from 'node:http';
 import { createApp } from '../server.js';
 
 const calls = [];
@@ -38,6 +39,36 @@ test('homepage and stateless MCP discovery', async () => {
   assert.equal((await init.json()).result.serverInfo.name, 'parcelapp-mcp');
   const list = await rpc('tools/list', {});
   assert.deepEqual((await list.json()).result.tools.map((tool) => tool.name), ['view_deliveries', 'add_delivery']);
+});
+
+test('homepage uses the configured port unless an explicit URL is provided', async () => {
+  const original = { PORT: process.env.PORT, APP_URL: process.env.APP_URL, APP_MCP_URL: process.env.APP_MCP_URL };
+  try {
+    process.env.PORT = '8080';
+    delete process.env.APP_URL;
+    delete process.env.APP_MCP_URL;
+    assert.match(await (await fetch(base)).text(), /http:\/\/localhost:8080\/mcp/);
+    process.env.APP_URL = 'https://example.com/';
+    assert.match(await (await fetch(base)).text(), /https:\/\/example.com\/mcp/);
+    process.env.APP_MCP_URL = '${APP_URL}/custom';
+    assert.match(await (await fetch(base)).text(), /https:\/\/example.com\/custom/);
+  } finally {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('rejects malformed URLs and continues serving requests', async () => {
+  const status = await new Promise((resolve, reject) => {
+    get(`${base}//[`, (response) => {
+      response.resume();
+      resolve(response.statusCode);
+    }).on('error', reject);
+  });
+  assert.equal(status, 400);
+  assert.equal((await fetch(base)).status, 200);
 });
 
 test('forwards client keys with precedence and forwards both API operations', async () => {

@@ -12,14 +12,16 @@ cp .env.example .env
 npm start
 ```
 
-Open http://localhost:3000 for the setup guide. `PORT` controls the listening port. Set `APP_URL` to the public base URL and optionally `APP_MCP_URL` to the public MCP endpoint shown on the homepage. `${APP_URL}` in `APP_MCP_URL` is expanded by the application.
+Open http://localhost:3000 for the setup guide. `PORT` controls the listening port and `HOST` defaults to `127.0.0.1`. Set `APP_URL` to the public base URL and optionally `APP_MCP_URL` to the public MCP endpoint shown on the homepage. Without `APP_URL`, the homepage uses `http://localhost:<PORT>`. `${APP_URL}` in `APP_MCP_URL` is expanded by the application.
 
 ## Docker
 
 ```sh
 docker build -t parcelapp-mcp .
-docker run --rm -p 3000:3000 --env-file .env parcelapp-mcp
+docker run --rm --stop-timeout 40 -p 127.0.0.1:3000:3000 --env-file .env parcelapp-mcp
 ```
+
+The container listens on `0.0.0.0` by default; publish its port only on trusted interfaces. If setting `PORT`, adjust both sides of the port mapping accordingly. Allow enough time for graceful shutdown in your deployment (Parcel requests time out after 30 seconds).
 
 ## Connect a client
 

@@ -8,7 +8,7 @@ const escapeHtml = (value) => value.replace(/[&<>"']/g, (char) => ({
 })[char]);
 
 function homePage() {
-  const appUrl = process.env.APP_URL || 'http://localhost:3000';
+  const appUrl = process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
   const mcpUrl = (process.env.APP_MCP_URL || `${appUrl.replace(/\/$/, '')}/mcp`)
     .replaceAll('${APP_URL}', appUrl.replace(/\/$/, ''));
   return `<!doctype html>
@@ -75,7 +75,13 @@ export function createApp({ apiKey = process.env.PARCEL_API_KEY, fetchImpl = fet
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const url = new URL(req.url, 'http://localhost');
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
     if (url.pathname === '/' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(homePage());
       return;
