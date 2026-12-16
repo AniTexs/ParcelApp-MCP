@@ -18,6 +18,7 @@ Open http://localhost:3000 for the setup guide. `PORT` controls the listening po
 
 ```sh
 docker build -t parcelapp-mcp .
+# Use unquoted values in .env (for example, PARCEL_API_KEY=abc1234).
 docker run --rm --stop-timeout 40 -p 127.0.0.1:3000:3000 --env-file .env parcelapp-mcp
 ```
 

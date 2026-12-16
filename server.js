@@ -96,7 +96,12 @@ export function createApp({ apiKey = process.env.PARCEL_API_KEY, fetchImpl = fet
     }
     const key = req.headers['x-parcel-api-key']?.trim() || url.searchParams.get('apiKey')?.trim() || apiKey?.trim();
     if (!key) {
-      res.writeHead(401, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Parcel API key required' }));
+      res.writeHead(401, {
+        'Content-Type': 'application/json',
+        'WWW-Authenticate': 'ApiKey realm="parcelapp-mcp"'
+      }).end(JSON.stringify({
+        error: 'Parcel API key required. Set the X-Parcel-API-Key header, supply the apiKey query parameter, or configure PARCEL_API_KEY on the server.'
+      }));
       return;
     }
     if (req.method !== 'POST') {
