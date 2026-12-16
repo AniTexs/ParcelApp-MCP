@@ -1,0 +1,18 @@
+{
+  "name": "parcelapp-mcp",
+  "version": "1.0.0",
+  "description": "Stateless MCP server for Parcel",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  }
+}
